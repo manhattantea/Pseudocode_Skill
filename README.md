@@ -1,10 +1,9 @@
 # `/pseudocode` — Two-Stage Comment-First Coding Skill
 
-It's a langauge agnostic skill to help you write complex state logic and refine/review complex logical states and such by going through less expensive refinement steps, and maintain a history of changes in .pseudocode folder for future reference. Suppose you asked for a transaction system but the model forgot a step or misunderstood something, you can refine it from the get go and be in the loop while also being familiar with your codebase. This can also span across many files and so on.
+A language-agnostic skill for designing and refining complex state, UI layouts, control flow, and multi-file logic before paying full implementation cost. Instead of guessing what an LLM built after 400 lines of code appear, you review concrete, self-evident single-line pseudocode directly inside your source files, edit any line you disagree with, and keep checkpoint history via local Git commits (or `.pseudocode/` snapshots).
 
-
-1. **Stage 1 (Scaffold & Single-Line Logic Comments)**: Writes ~10% structural scaffolding (folders, files, types, function signatures, outer loop headers) and ~90% plain-language single-line comments representing every branch, check, and operation, then checkpoints the draft via a Git commit (or a shell copy to `.pseudocode/<NNN>_<name>/` if Git is unavailable). Execution pauses here so you can review and tweak the comments (or add code yourself) to match your mental model.
-2. **Stage 2 (Post-Review Checkpoint & Implementation)**: After you approve, the agent re-reads your edits, checkpoints the reviewed Stage 1 files via Git (or `.pseudocode/` fallback via `cp`), and replaces the comments in place with working code while keeping any code you wrote during review intact.
+1. **Stage 1 (Premise Check + Scaffold + Pseudocode)**: Reads immediate type/caller boundaries and framework constraints, flags flawed premises upfront instead of rubber-stamping them, writes ~10% structural scaffolding (folders, files, types, function signatures, outer loop headers) and ~90% concrete single-line pseudocode directly into the target source files—grouped into scannable indented phases with exact bounds, layout dimensions/resizing rules, and user-facing copy—then checkpoints the draft via a local-only, path-scoped Git commit (or a shell copy to `.pseudocode/<NNN>_<slug>/`). Execution pauses explicitly so you can edit comments, values, or code directly.
+2. **Stage 2 (Post-Review Checkpoint & Implementation)**: After you approve, the agent treats the on-disk files as the sole source of truth, checkpoints reviewed edits, implements strictly the agreed steps in place (retaining only genuinely non-obvious *why* comments), runs targeted evidence-backed verification, and halts via a 2-pass circuit breaker rather than silently drifting from your approved design.
 
 ---
 
@@ -22,17 +21,18 @@ Once installed, invoke it with `/pseudocode` or by asking for `"pseudocode mode"
 
 ## Key Rules
 
-- **~10% Code / ~90% Comments (for new work)**: On new files and functions, types, function signatures, and outer loop headers (`for`, `while`) are written as code while all new logic and branching (`if`/`else`, `switch`/`match`, error checks, early returns) are written as single-line comments.
-- **Non-Destructive on Existing Code**: Running `/pseudocode` on existing files let's you refine and improve without deleting existing code.
-- **Tab Indentation Shows Scope**: Nested branches and blocks indent one level deeper before the comment token (`//`, `#`, `--`), acting like braces so scope is clear at a glance.
-- **Plain-Language Logic**: Comments describe *what happens* in readable prose (`// if response status is 200 OK`), not raw syntax (`// if (res.status == 200)`).
-- **Multi-File Aware + Clickable Review Summary**: Creates full folder/file trees when needed, names scaffolded functions across files (`// call auth.verify_token on request header`), and ends Stage 1 with clickable file/line links to every `[NEW]` and `[MODIFIED]` section.
+- **Explicit Stage 1 Workflow Contract**: Frames Stage 1 as the complete deliverable—writing comment-only drafts directly into source files and pausing for review—with local-only checkpoints (never pushed or committed to shared branches).
+- **Bounded Discovery + Anti-Sycophancy Premise Check**: Inspects only target files, immediate type/caller boundaries, and host/framework constraints before scaffolding, calling out broken premises or existing repo primitives instead of rubber-stamping them.
+- **~10% Code / ~90% Comments (New or Changed Work Only)**: Types, signatures, and outer loop headers live as real code; branching (`if`/`else`, `switch`/`match`, error paths, early returns), layout geometry, and logic live as indented single-line comments—without ceremonial header tags.
+- **Concrete Observable Dimensions (UI & Non-UI)**: Spells out spatial placement, layering/depth/dominance (`slide-out sidebar overlays main content`, `dominant effect renders on top of all scene geometry and VFX`), motion (`slides left to right over 200ms`), sizing and resizing rules, exact copy, temporal lifecycle, data ownership, multiline explicit state transitions (`->` for real states, plain text for implicit states), plain-language concurrency/backpressure, bounds with units (`5 second timeout`, `1 MiB cap`), and failure blast radius.
+- **Scannable Anti-Slop Prose**: Short active-voice lines (~100 chars or fewer) lead with the condition or verb, group into blank-line-separated phases, and keep one consistent term per concept across files with zero raw syntax behind comments.
+- **Non-Destructive & Scope-Contained**: Inserts Stage 1 comments surgically inline without wiping working code, and restricts Stage 2 to the reviewed pseudocode without drive-by refactors.
+- **Clickable Review Summary (No File Echo)**: References scaffolded functions across files by name and ends Stage 1 with key assumptions/open questions plus clickable file/line links without dumping full files back into chat.
+- **Stage 2 Evidence-Backed Checks + Circuit Breaker**: Verifies only with observed passing tool output on targeted checks, and stops after 2 focused fix passes (or any conflict with an approved behavior) instead of weakening tests or drifting silently.
 
 ---
 
 ## Stage 1 Example: HTTP Webhook Receiver & Retry Worker
-
-AI generated example for now, but the logic is good i'd say.
 
 Prompt:
 > `/pseudocode` Create an HTTP service that accepts incoming webhook payloads, verifies their auth signature, queues valid events, and runs a background worker that forwards queued events to an upstream endpoint with retries.
@@ -52,16 +52,22 @@ package auth
 
 import "net/http"
 
-func VerifySignature(r *http.Request, secret string) bool {
+func VerifyWebhook(r *http.Request, secret []byte) ([]byte, bool) {
+	// gate on signature header before allocating body buffer
 	// read X-Webhook-Signature header from request
-	// if signature header is missing
-		// return false
+	// if signature header is missing or invalid hex
+		// return nil and false
 
-	// compute HMAC-SHA256 of request body using secret
-	// if computed signature matches header value in constant time
-		// return true
+	// read bounded body (1 MiB cap on unauthenticated traffic) and compare digest
+	// read at most 1 MiB + 1 byte from request body
+	// if read fails or payload exceeds 1 MiB
+		// return nil and false
+	// compute HMAC-SHA256 digest of raw payload using secret
+	// compare computed digest against header bytes in constant time to avoid timing leaks
+	// if digests match
+		// return payload bytes and true
 	// else
-		// return false
+		// return nil and false
 }
 ```
 
@@ -78,18 +84,18 @@ type WebhookEvent struct {
 }
 
 func HandleWebhook(w http.ResponseWriter, r *http.Request) {
+	// reject wrong HTTP method and unauthenticated callers early
 	// if request method is not POST
 		// respond with 405 Method Not Allowed and return
-
-	// call auth.VerifySignature with request and webhook secret
+	// call auth.VerifyWebhook with request and webhook secret
 	// if signature verification failed
 		// respond with 401 Unauthorized and return
 
-	// read and parse JSON body into WebhookEvent
-	// if body exceeds 1MB or JSON is malformed
+	// decode verified payload and enqueue non-blocking
+	// parse verified payload bytes as JSON into WebhookEvent
+	// if JSON is malformed or event ID is empty
 		// respond with 400 Bad Request and return
-
-	// push event onto in-memory delivery queue
+	// try non-blocking send of event onto delivery queue
 	// if queue is full
 		// respond with 503 Service Unavailable and return
 	// else
@@ -103,34 +109,30 @@ package worker
 
 func ProcessQueue(queue <-chan WebhookEvent, upstreamURL string) {
 	for event := range queue {
+		// dispatch HTTP POST with per-attempt timeout
 		// build HTTP POST request to upstreamURL with event.Payload
-		// send request with a 5 second timeout
+		// send request with a 5 second timeout and ensure response body closes
 
+		// classify delivery outcome (upstream deduplicates retries by event.ID)
 		// if request succeeded with 2xx status code
 			// log delivery success for event.ID
 		// if request failed or returned 5xx status code
 			// if event.Retries is less than 3
 				// increment event.Retries by 1
-				// wait exponential backoff based on retry count
-				// re-queue event for another attempt
+				// re-enqueue event on the same channel after exponential backoff (1s, 2s, 4s)
 			// else
-				// move event to dead-letter log and alert on-call
+				// write event to dead-letter log and emit failure alert
 		// if upstream returned 4xx client error
 			// do not retry; log permanent rejection for event.ID
 	}
 }
 ```
 
-At this point **Stage 1 stops**. You can directly edit any comment line like for example.
+At this point **Stage 1 stops**. You can edit any bound, label, or branch directly in place—for example:
 
-```
+```go
 // if upstream returned 4xx client error
-	// do not retry; log permanent rejection for event.ID
-
-Changed to:
-
-// if upstream returned 4xx client error
-	// do not retry; log permanent rejection for event.ID and shutdown entire process immediately
+	// do not retry; log permanent rejection for event.ID and increment rejected_4xx counter
 ```
 
 and tell the agent to proceed to **Stage 2** to implement it.
