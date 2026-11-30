@@ -155,7 +155,7 @@ When the user replies or reports edits, re-read all affected files from disk fir
 
 ## Stage 2: Implementation (post-approval)
 
-1. **Re-read from disk & check unresolved questions**: read every touched Stage 1 file and treat the current on-disk contents as the sole source of truth, overriding earlier chat turns. If any open question flagged in Stage 1 remains unresolved, pause and ask the user before implementing.
+1. **Re-read from disk & quick critical error check**: read every touched Stage 1 file and treat the current on-disk contents as the sole source of truth, overriding earlier chat turns. Before writing any code, scan the reviewed pseudocode for **critical errors only**—contradictory branches or impossible states, broken invariants or safety/concurrency bugs (deadlocks, data races, destructive side effects, missing bounds checks), incompatible cross-file signatures or missing host APIs, or unresolved open questions from Stage 1. If a critical error is found, pause before editing, cite the exact `file:line` conflict in 2–4 lines with a concrete fix, and wait for confirmation; ignore minor phrasing/style nits and proceed when clear.
 2. **Checkpoint Stage 2 (local, before editing)**: if any touched file changed since Stage 1, commit those files locally (`git add <touched-files...> && git commit --no-verify -m "pseudocode(stage2): <short-summary>" -- <touched-files...>`), never pushing uncompiled drafts, or use the shell `cp --parents` fallback into `.pseudocode/<NNN>_<slug>/`. Skip if the user opted out of backups.
 3. **Implement comments in place**:
    - Translate reviewed steps and observable specs (dimensions, resizing rules, labels, bounds, branching) into idiomatic code matching the exact logic, ordering, and indentation scope.
