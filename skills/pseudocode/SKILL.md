@@ -21,6 +21,7 @@ Scope is language-agnostic and matches the request: an inline change inside one 
 ## Stage 1: Premise Check + Scaffold + Pseudocode
 
 ### 1. Bounded discovery & premise check
+- **Check for an active Stage 1 checkpoint first**: before exploring the repo, check for the most recent uncompleted `pseudocode(stage1):` commit (`git log --grep='^pseudocode(stage1):' -n 5 --oneline`, or the latest `.pseudocode/<NNN>_*/HANDOFF.md` when Git is unavailable). An uncompleted checkpoint has no later implementation commit clearing its Stage 1 comments. If one matches the current task, read its commit body (`git show -s --format='%B' <sha>`) for `Context:` and `Files:` and open those listed files directly instead of searching the repository. If an unrelated uncompleted checkpoint exists, note it in one line and proceed on the new task.
 - **Read before scaffolding**: inspect only the target files, their immediate type/caller boundaries, and relevant host/framework constraints (such as how a UI framework handles resizing/fit-to-width or what runtime APIs exist) so signatures, imports, and behaviors match real code; stop exploring once those boundaries are known.
 - **Challenge flawed premises (anti-sycophancy)**: evaluate the request objectively rather than rubber-stamping it.
   - If a concrete flaw would invalidate the whole scaffold (contradictory invariant, destructive side effect, or an existing repo primitive that already solves the problem), pause before editing files and flag it in 2–4 lines with a concrete alternative.
@@ -143,19 +144,31 @@ func ProcessQueue(queue <-chan WebhookEvent, upstreamURL string) {
 ### 6. Stage 1 completion & review gate
 Stage 1 is done once every new or modified file carries concrete indented pseudocode while unrelated working code stays intact. Stage 1 drafts need not compile or pass lint/type checks—**skip build, typecheck, and linter runs during Stage 1**. Then:
 
-1. **Checkpoint Stage 1 (local only)**: commit only the touched files (`git add <touched-files...> && git commit --no-verify -m "pseudocode(stage1): <short-summary>" -- <touched-files...>`). Keep Stage 1 commits strictly local—never push them or commit directly onto a shared branch. If Git is unavailable, copy only the touched files via a shell command (`cp --parents <touched-files...> .pseudocode/000_<slug>/`, incrementing `<NNN>` from `000`) instead of LLM file writes. Skip if the user opted out of backups.
+1. **Checkpoint Stage 1 (local only, with handoff metadata)**: commit only the touched files using a structured message so a fresh or compacted chat can resume directly without searching the repo:
+   ```text
+   pseudocode(stage1): <short-summary>
+
+   Context: <2-4 lines: job goal, key invariants/constraints, and chosen defaults>
+   Files:
+   - [NEW] path/to/new_file
+   - [MODIFIED] path/to/existing_file
+   Verify: <targeted build, typecheck, lint, or test command for Stage 2, if known>
+   ```
+   Run `git add <touched-files...> && git commit --no-verify -m "pseudocode(stage1): <short-summary>" -m "<Context/Files/Verify body>" -- <touched-files...>`. Keep Stage 1 commits strictly local—never push them or commit directly onto a shared branch. If Git is unavailable, copy only the touched files via a shell command (`cp --parents <touched-files...> .pseudocode/000_<slug>/`, incrementing `<NNN>` from `000`) and write the same `Context`/`Files`/`Verify` block to `.pseudocode/<NNN>_<slug>/HANDOFF.md`. Skip if the user opted out of backups.
 2. **Surface key assumptions, trade-offs & open questions (2–4 bullets)**: lead with any premise concerns, chosen defaults (layout sizing/resizing, labels, bounds), non-obvious trade-offs, or unresolved choices most likely to differ from the user's mental model.
 3. **Clickable file summary (no full-file echo)**: end with a nested Markdown list grouped by folder (outside any code fence) linking every touched file (`[path/to/file](file:///absolute/path/to/file)` or `#Lstart-Lend`), marked `[NEW]` or `[MODIFIED]` with a one-line summary. Omit full file dumps from chat.
-4. **Pause for review**: invite the user to edit comments, values, labels, or code directly in the files (or reply with changes), and stop.
+4. **Pause for review & give safe follow-up command**: invite the user to edit comments, values, labels, or code directly in the files (or reply with changes). Include a one-line note that they can safely switch to a lighter model, run `/compact`, or start a fresh chat (`/clear`) before Stage 2, and provide the exact follow-up prompt to copy-paste:
+   > `/pseudocode` Proceed to Stage 2 from the latest uncompleted `pseudocode(stage1)` checkpoint.
+   (If backups were skipped, list the touched file paths in that follow-up prompt instead.) Then stop.
 
 ### Review iterations
-When the user replies or reports edits, re-read all affected files from disk first—the on-disk files (including user comments, indentation, and direct code) are the sole source of truth. Update only the requested parts and pause at the review gate again until approved.
+When the user replies or reports edits, re-read all affected files from disk first—the on-disk files (including user comments, indentation, and direct code) are the sole source of truth. If resumed after `/compact` or `/clear`, read the most recent uncompleted `pseudocode(stage1):` commit body (`git show -s --format='%B' <sha>`) to get `Context:` and `Files:` directly. Update only the requested parts, refresh the Stage 1 checkpoint if needed, and pause at the review gate again until approved.
 
 ---
 
 ## Stage 2: Implementation (post-approval)
 
-1. **Re-read from disk & quick critical error check**: read every touched Stage 1 file and treat the current on-disk contents as the sole source of truth, overriding earlier chat turns. Before writing any code, scan the reviewed pseudocode for **critical errors only**—contradictory branches or impossible states, broken invariants or safety/concurrency bugs (deadlocks, data races, destructive side effects, missing bounds checks), incompatible cross-file signatures or missing host APIs, or unresolved open questions from Stage 1. If a critical error is found, pause before editing, cite the exact `file:line` conflict in 2–4 lines with a concrete fix, and wait for confirmation; ignore minor phrasing/style nits and proceed when clear.
+1. **Resolve checkpoint, re-read from disk & quick critical error check**: if starting after `/compact`, `/clear`, or in a fresh chat, locate the most recent uncompleted `pseudocode(stage1):` commit (`git log --grep='^pseudocode(stage1):' -n 5 --oneline`) and read its body (`git show -s --format='%B' <sha>`, or the latest `.pseudocode/<NNN>_*/HANDOFF.md`) to load `Context:`, `Files:`, and `Verify:`. Open **only** the listed `[NEW]`/`[MODIFIED]` target files directly from disk—skip broad repository searches. Treat the current on-disk contents as the sole source of truth, overriding earlier chat turns. Before writing any code, scan the reviewed pseudocode for **critical errors only**—contradictory branches or impossible states, broken invariants or safety/concurrency bugs (deadlocks, data races, destructive side effects, missing bounds checks), incompatible cross-file signatures or missing host APIs, or unresolved open questions from Stage 1. If a critical error is found, pause before editing, cite the exact `file:line` conflict in 2–4 lines with a concrete fix, and wait for confirmation; ignore minor phrasing/style nits and proceed when clear.
 2. **Checkpoint Stage 2 (local, before editing)**: if any touched file changed since Stage 1, commit those files locally (`git add <touched-files...> && git commit --no-verify -m "pseudocode(stage2): <short-summary>" -- <touched-files...>`), never pushing uncompiled drafts, or use the shell `cp --parents` fallback into `.pseudocode/<NNN>_<slug>/`. Skip if the user opted out of backups.
 3. **Implement comments in place**:
    - Translate reviewed steps and observable specs (dimensions, resizing rules, labels, bounds, branching) into idiomatic code matching the exact logic, ordering, and indentation scope.
