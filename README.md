@@ -18,17 +18,17 @@ used with /pseudocode
 
 ---
 
-1. Stage 1 (Scaffold & Pseudocode): checks types, callers, and premises, writes ~10% scaffolding and ~90% single-line pseudocode into target files, checkpoints locally, and pauses for review.
-2. Stage 2 (Implement & Verify): rewrites pseudocode comments and ignores your own comments, does a one final semantic check to notice any critical bugs in pseudocode logic then implements.
+1. Stage 1 (Scaffold & Pseudocode): checks types, callers, and premises, writes ~10% scaffolding and ~90% single-line pseudocode into target files, commits a local `pseudocode(stage1):` checkpoint with a Stage 2 primer, and pauses for review.
+2. Stage 2 (Implement & Verify): loads the Stage 1 primer, checkpoints any manual review edits as `pseudocode(stage1-review):`, checks for critical pseudocode defects, implements and verifies the code, and commits a local `pseudocode(stage2):` (or `pseudocode(stage2-wip):` on circuit-breaker stop) checkpoint.
 
 ---
 
 ## Behavior
 
-- writes comment drafts directly into source files and checkpoints locally via Git commit or `.pseudocode/` (never pushed).
+- writes comment drafts directly into source files and commits visible, rewindable local Git checkpoints at each milestone (`stage1`, `stage1-review`, `stage2`, `stage2-wip`, or `.pseudocode/` snapshots when no `.git` exists; never pushed)
 - checks immediate types, callers, and premises before scaffolding to catch bad assumptions or existing helpers
 - keeps ~10% real code (types, signatures, outer loops) and ~90% indented single-line comments for branches, errors, and logic
 - uses short, concrete comments with exact bounds, units, state transitions, and UI layout or copy details
 - prints an affected files summary with full paths and line numbers for navigation instead of dumping full files into chat
-- saves context, file list, and verify command in the local checkpoint so Stage 2 resumes cleanly after `/compact` or in a new chat
+- saves goal, invariants, file list, symbol refs, and verify command in the Stage 1 primer commit (`<short-sha>`) so Stage 2 resumes with zero discovery after `/compact` or in a new chat
 - verifies with real tool output and stops after 2 failed fix attempts instead of looping or weakening tests

@@ -1,2 +1,9 @@
 .openidea/
 /context/
+/.ruff_cache/
+/agents/
+/benchmarks/tbench/
+/jobs/
+/scripts/
+/benchmarks/
+/skills/pseudocode-auto/
