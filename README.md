@@ -29,6 +29,7 @@ used with /pseudocode
 - checks immediate types, callers, and premises before scaffolding to catch bad assumptions or existing helpers
 - keeps ~10% real code (types, signatures, outer loops) and ~90% indented single-line comments for branches, errors, and logic
 - uses short, concrete comments with exact bounds, units, state transitions, and UI layout or copy details
+- wraps temporary plain-English orientation blocks in `<~>` fences at file tops, major blocks/functions, and long-function phase shifts for human review, then strips and verifies removal in Stage 2
 - prints an affected files summary with full paths and line numbers for navigation instead of dumping full files into chat
 - saves goal, invariants, file list, symbol refs, and verify command in the Stage 1 primer commit (`<short-sha>`) so Stage 2 resumes with zero discovery after `/compact` or in a new chat
 - verifies with real tool output and stops after 2 failed fix attempts instead of looping or weakening tests

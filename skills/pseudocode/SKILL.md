@@ -48,9 +48,13 @@ The ~10% code / ~90% comment split applies **only to newly written or changed lo
 - Outer loop headers (`for`, `while`, `foreach`, range loops) in new functions or nested inside other real loops.
 
 ### 4. Writing clear, concrete pseudocode (~90% of new work)
-- **Single-line comment token on every line**: use the language's single-line marker (`//`, `#`, `--`, `;`), defaulting to `//`; repeat the marker on each line instead of block comments.
+- **Single-line comment token on every line**: use the language's single-line marker (`//`, `#`, `--`, `;`), defaulting to `//`; repeat the marker on each line instead of block comments. In block-comment-only languages such as HTML (`<!-- ... -->`) and CSS (`/* ... */`), wrap fenced `<~>` orientation blocks in those native delimiters (`<!-- <~> ... <~> -->`, `/* <~> ... <~> */`).
 - **Indent before the comment token**: indent with tab stops (or the project's indent unit) before the comment token so block nesting reads like braces at a glance.
-- **Let local steps speak for themselves; anchor distant setup to its feature**: omit formal tag prefixes (`intent:`, `constraint:`, `trade-off:`) and never explain generic code mechanics on self-evident local steps (`// reset score to 0`, not `// initialize score to 0 so it can be read later`). Attach a short `for <feature>` or `so <effect>` tail only when a step configures shared/global state consumed in another function or file (`// enable alpha blending for translucent screen-glow overlays`) or enforces a non-obvious constraint (timing safety, memory bounds, render-pass order, framework resize quirks).
+- **Orientation blocks (`<~>` fences)**: add temporary plain-English context blocks wrapped in `<~>` fences (`# <~>` ... `# <~>`, `// <~>` ... `// <~>`, or single-line `# <~> ... <~>` for short notes) so reviewers see the plain-language purpose before reading technical steps:
+  - **Localized placement (3 tiers)**: place a 2–4 line block at the top of each new or heavily edited file (the whole-file plain-English picture), a 2–3 line block above every major added or changed block or function (including surgical edits inside existing files), and a 1–2 line block before major phase shifts inside long functions (~25+ pseudocode lines or a clear shift in strategy). Skip trivial helpers and 2–5 line steps.
+  - **Plain, label-free prose**: write 1–4 natural sentences with zero formal prefixes (`Intent:`, `What:`, `Why:`). Lead with the concrete plain-English outcome (what this builds or does), state what it connects to (caller, consumer, or sibling feature), and optionally note where it lives when that helps orient the reader (on-screen location for UI work, or pipeline/flow position for non-UI code—never force a location where none exists). Cite prior design decisions only when explicitly stated in the current conversation or loaded `.design-index/` cards; never invent backstory for untouched code.
+  - **Read-only placeholder boundary**: `<~>` blocks exist strictly for Stage 1 human orientation and are stripped completely in Stage 2; never put executable requirements solely inside a `<~>` block without expressing them in the step comments underneath.
+- **Let local steps speak for themselves; anchor distant setup to its feature**: omit formal tag prefixes (`intent:`, `constraint:`, `trade-off:`) on step lines and never explain generic code mechanics on self-evident local steps (`// reset score to 0`, not `// initialize score to 0 so it can be read later`). Keep high-level orientation in `<~>` blocks, and attach a short `for <feature>` or `so <effect>` tail on a step line only when it configures shared/global state consumed elsewhere (`// enable alpha blending for translucent screen-glow overlays`) or enforces a non-obvious constraint (timing safety, memory bounds, render-pass order, framework resize quirks) that Stage 2 should retain as a normal comment.
 - **Subgoal chunks**: group multi-step functions into `2–4` logical phases separated by a blank line, opening each phase with a concise phase line when helpful (`// gate on header before allocating body buffer`).
 - **One concrete step or decision per line**: give every check, mutation, call, error path, and return its own line—including explicit fallback or no-op branches.
 - **Concrete observable behavior & dimensions (apply whichever fit)**: spell out every user- or caller-visible detail instead of vague summaries (`// render grid`, `// handle resize`, `// validate input`, `// format output`):
@@ -78,6 +82,11 @@ function handle_completion(doc, cursor, session) {
 		return null;
 	}
 
+	// <~>
+	// Stops completion requests early for disabled languages and refreshes expiring
+	// tokens off the typing path before prompt building runs. Connects to the status
+	// bar when sign-in is required so typing never stalls on network I/O.
+	// <~>
 	// gate on per-language config before touching session state or building prompts
 	// if completions are disabled for doc.language in cfg
 		// return null immediately
@@ -95,6 +104,11 @@ function handle_completion(doc, cursor, session) {
 
 #### Declarative layout / UI behavior (spatial placement, motion, states, resizing, exact copy)
 ```text
+// <~>
+// Builds the slide-out Presets drawer on the far-right side of the window over the
+// main canvas, handling loading, error, empty, and active-card states. Calls
+// select_preset when a card button is clicked.
+// <~>
 function render_preset_panel(presets, selected_id, viewport, panel_state) {
 	// build drawer located in middle far-right side of window, above main canvas, with 12px outer padding
 	// slide drawer from right edge to left over 200ms on open; vertical scroll when content overflows
@@ -111,6 +125,7 @@ function render_preset_panel(presets, selected_id, viewport, panel_state) {
 		// show centered muted text "No presets configured yet" and primary button "Create Preset"
 		// return early
 
+	// <~> Renders the responsive preset card grid once data is ready, reflowing columns to fit narrow panels. <~>
 	// render 3-row x 5-column grid of 200x200px preset cards with 8px gap
 	// reflow columns automatically to fit viewport.width instead of horizontal scrolling on narrow panels
 	for preset in presets {
@@ -126,12 +141,18 @@ function render_preset_panel(presets, selected_id, viewport, panel_state) {
 #### Greenfield backend function (subgoal chunks, outer loop, concrete bounds)
 ```text
 // worker/forwarder.go
+// <~>
+// Drains queued webhook events and delivers signed HTTP POSTs to upstreamURL.
+// Sits between the intake queue and the dead-letter log, retrying transient 5xx
+// errors up to 3 times while dropping permanent 4xx rejections immediately.
+// <~>
 func ProcessQueue(queue <-chan WebhookEvent, upstreamURL string) {
 	for event := range queue {
 		// dispatch signed POST with per-attempt timeout
 		// call auth.SignPayload with event.Payload and signing key
 		// send HTTP POST to upstreamURL with a 5 second timeout and close response body
 
+		// <~> Splits responses into success, retryable 5xx backoff, and permanent 4xx rejection. <~>
 		// classify delivery outcome (upstream deduplicates retries by event.ID)
 		// if upstream returns 2xx
 			// log delivery success for event.ID
@@ -171,7 +192,7 @@ Stage 1 is done once every new or modified file carries concrete indented pseudo
    (Include `(repo: <subdir>)` right after `<short-sha>` when `.git` lives in a workspace subdirectory, with workspace-relative file paths; for non-Git backups, substitute `.pseudocode/<NNN>_<slug>_stage1/HANDOFF.md` for `<short-sha>`; if backups were skipped, keep the file list and omit `<short-sha>`.) Then stop.
 
 ### Review iterations
-When the user replies or reports edits, re-read all affected files from disk first—the on-disk files (including user comments, indentation, and direct code) are the sole source of truth. If resumed after `/compact` or `/clear`, read the latest Stage 1 / Stage 1-review primer (`git show -s --format='%B' <sha>`) to get `Files:` and `Refs:` directly. Update only the requested parts, create a **new** local `pseudocode(stage1-review): <short-summary>` commit carrying the refreshed primer body (never `--amend`), capture the new `<short-sha>`, and pause at the review gate again with the updated follow-up prompt until approved.
+When the user replies or reports edits, re-read all affected files from disk first—the on-disk files (including user comments, `<~>` orientation edits, indentation, and direct code) are the sole source of truth. If the user edits a `<~>` orientation block during review, update the pseudocode underneath to match. If resumed after `/compact` or `/clear`, read the latest Stage 1 / Stage 1-review primer (`git show -s --format='%B' <sha>`) to get `Files:` and `Refs:` directly. Update only the requested parts, create a **new** local `pseudocode(stage1-review): <short-summary>` commit carrying the refreshed primer body (never `--amend`), capture the new `<short-sha>`, and pause at the review gate again with the updated follow-up prompt until approved.
 
 ---
 
@@ -180,14 +201,15 @@ When the user replies or reports edits, re-read all affected files from disk fir
 1. **Zero-discovery hydration, closed-world reads & critical error check**:
    - **Turn 1 parallel hydration**: when the user supplies `<short-sha>` and file paths, batch in parallel on Turn 1: `read_file` on every listed file, `git show -s --format='%B' <short-sha>` to load the Stage 1 primer, and `git status --porcelain -- <files...>` to detect any manual review edits silently (passing `-C <subdir>` when `(repo: <subdir>)` is given). Only run `git log --grep='^pseudocode(stage' -n 10 --oneline` (or read the latest `.pseudocode/<NNN>_*/HANDOFF.md`) if `<short-sha>` was omitted; if the latest matching commit is a `pseudocode(stage1-review):` without a primer body, read the primer from its preceding `pseudocode(stage1):` commit.
    - **Closed-world read contract**: read **only** the primer's `Files:` (plus only the specific `path:line` ranges in `Refs:` when a signature or import needs confirmation). Open an unlisted file **only** when a critical-error check or a failing `Verify:` command cites it directly.
-   - **Critical errors only**: treat on-disk file contents as the sole source of truth, overriding earlier chat turns. Before editing, scan the reviewed pseudocode for **critical errors only**—contradictory branches or impossible states, broken invariants or safety/concurrency bugs (deadlocks, data races, destructive side effects, missing bounds checks), incompatible cross-file signatures or missing host APIs, or unresolved open questions from Stage 1. If a critical error is found, pause before editing, cite the exact `file:line` conflict in 2–4 lines with a concrete fix, and wait for confirmation; ignore minor phrasing/style nits and proceed when clear.
+   - **Critical errors only**: treat on-disk file contents as the sole source of truth, overriding earlier chat turns. Before editing, scan the reviewed pseudocode for **critical errors only**—contradictory branches or impossible states, a `<~>` orientation block contradicting the step comments underneath it, broken invariants or safety/concurrency bugs (deadlocks, data races, destructive side effects, missing bounds checks), incompatible cross-file signatures or missing host APIs, or unresolved open questions from Stage 1. If a critical error is found, pause before editing, cite the exact `file:line` conflict in 2–4 lines with a concrete fix, and wait for confirmation (never silently guess or implement prose directly from a `<~>` block); ignore minor phrasing/style nits and proceed when clear.
 2. **Checkpoint manual review edits (conditional, before editing)**: never ask whether the user edited files on disk; rely on Turn 1's `git status --porcelain -- <touched-files...>` output. If output is empty, skip this step and implement immediately. If non-empty, commit the user's on-disk edits locally as `pseudocode(stage1-review): <short-summary>` following the Local Checkpoint Rules before replacing any comments with code (so the reviewed pseudocode stays rewindable).
 3. **Implement comments in place**:
    - Translate reviewed steps and observable specs (dimensions, resizing rules, labels, bounds, branching) into idiomatic code matching the exact logic, ordering, and indentation scope.
+   - **Strip `<~>` orientation blocks**: read `<~>` blocks strictly as read-only review context to understand intent; never translate `<~>` text into extra code or keep it as doc comments, and delete every `<~>` block completely during implementation.
    - Implement strictly what the reviewed pseudocode specifies; keep pre-existing working code, pre-existing comments, and real code added by the user intact, and avoid drive-by refactors, speculative abstractions, or unrelated formatting churn.
    - Resolve cross-file landmarks to concrete signatures and imports.
-   - **Comment retention**: delete implemented step comments and literal layout/copy comments once expressed directly in code; keep concise *why* or technique comments only where removing them would hide cross-function feature setup, a non-obvious algorithm or magic constant (e.g., Knuth 64-bit LCG multiplier), or a non-obvious constraint (timing safety, memory bounds, lock ordering, or a framework resize quirk).
-4. **Targeted, evidence-backed verification**: run the primer's `Verify:` command directly once all files are implemented (only derive a scoped build, typecheck, lint, or test command if `Verify:` is missing). Avoid re-running passing checks without new edits, and only report checks as passing after observing a zero exit code following the final edit (if no verification command exists or can run, state that explicitly).
+   - **Comment retention**: delete all `<~>` orientation blocks, implemented step comments, and literal layout/copy comments once expressed directly in code; keep concise *why* or technique comments from step lines only where removing them would hide cross-function feature setup, a non-obvious algorithm or magic constant (e.g., Knuth 64-bit LCG multiplier), or a non-obvious constraint (timing safety, memory bounds, lock ordering, or a framework resize quirk).
+4. **Targeted, evidence-backed verification**: before committing, search all touched files for any surviving literal `<~>` marker (`rg -F '<~>' <touched-files...>`) and remove any leftover orientation block. Then run the primer's `Verify:` command directly once all files are implemented (only derive a scoped build, typecheck, lint, or test command if `Verify:` is missing). Avoid re-running passing checks without new edits, and only report checks as passing after observing a zero exit code following the final edit (if no verification command exists or can run, state that explicitly).
 5. **Checkpoint Stage 2 implementation (local, post-verification)**: once all Stage 2 files are implemented and verification passes (or no verification command exists), commit every file created or modified during Stage 2 locally following the Local Checkpoint Rules:
    ```text
    pseudocode(stage2): <short-summary>
